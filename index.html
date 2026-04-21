@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vault — Secure Credentials Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg-1: #f6f7fb;
+    --bg-2: #ffffff;
+    --bg-3: #eef1f9;
+    --panel: rgba(255, 255, 255, 0.75);
+    --panel-border: rgba(17, 24, 39, 0.08);
+    --panel-hover: rgba(255, 255, 255, 0.95);
+    --text: #0f172a;
+    --text-dim: #475569;
+    --text-muted: #64748b;
+    --accent: #6d28d9;
+    --accent-2: #0891b2;
+    --accent-glow: rgba(109, 40, 217, 0.18);
+    --success: #16a34a;
+    --warn: #d97706;
+    --danger: #dc2626;
+    --radius: 14px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06);
+    --shadow-lg: 0 12px 40px rgba(15, 23, 42, 0.10);
+    --field-bg: rgba(15, 23, 42, 0.035);
+  }
+
+  [data-theme="dark"] {
+    --bg-1: #0b1020;
+    --bg-2: #131a36;
+    --bg-3: #1a2247;
+    --panel: rgba(255, 255, 255, 0.04);
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --panel-hover: rgba(255, 255, 255, 0.07);
+    --text: #e8ecf5;
+    --text-dim: #9aa4be;
+    --text-muted: #6b7594;
+    --accent: #7c5cff;
+    --accent-2: #22d3ee;
+    --accent-glow: rgba(124, 92, 255, 0.35);
+    --success: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.5);
+    --field-bg: rgba(0, 0, 0, 0.2);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: var(--text);
+    background: var(--bg-1);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    background:
+      radial-gradient(1100px 500px at 10% -10%, rgba(109,40,217,0.10), transparent 60%),
+      radial-gradient(1000px 450px at 110% 10%, rgba(8,145,178,0.10), transparent 60%),
+      linear-gradient(180deg, var(--bg-1), var(--bg-3) 70%, var(--bg-1));
+    min-height: 100vh;
+    padding-bottom: 80px;
+  }
+
+  [data-theme="dark"] body {
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(124,92,255,0.18), transparent 60%),
+      radial-gradient(1000px 500px at 110% 10%, rgba(34,211,238,0.14), transparent 60%),
+      linear-gradient(180deg, var(--bg-1), var(--bg-2) 40%, var(--bg-1));
+  }
+
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 14px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 10px 30px var(--accent-glow);
+    color: white;
+  }
+  .brand-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-sub { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+
+  .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    color: var(--text); font-weight: 500; font-size: 14px;
+    cursor: pointer; transition: all .18s ease;
+    backdrop-filter: blur(14px);
+  }
+  .btn:hover { background: var(--panel-hover); transform: translateY(-1px); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white; border: none;
+    box-shadow: 0 10px 25px var(--accent-glow);
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-icon { padding: 10px; width: 40px; height: 40px; justify-content: center; }
+
+  /* STATS */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .stat {
+    padding: 18px 20px; border-radius: var(--radius);
+    background: var(--panel); border: 1px solid var(--panel-border);
+    backdrop-filter: blur(16px);
+    transition: all .2s;
+  }
+  .stat:hover { transform: translateY(-2px); background: var(--panel-hover); }
+  .stat-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+  .stat-value { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -0.02em; }
+  .stat-value .unit { font-size: 14px; color: var(--text-dim); font-weight: 500; margin-left: 4px; }
+
+  /* TOOLBAR */
+  .toolbar {
+    display: flex; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; align-items: center;
+  }
+  .search-wrap {
+    flex: 1; min-width: 260px; position: relative;
+  }
+  .search-wrap input {
+    width: 100%; padding: 13px 16px 13px 44px;
+    border-radius: 12px; border: 1px solid var(--panel-border);
+    background: var(--panel); color: var(--text);
+    font-size: 15px; outline: none; transition: all .18s;
+    backdrop-filter: blur(16px);
+  }
+  .search-wrap input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-glow); }
+  .search-wrap input::placeholder { color: var(--text-muted); }
+  .search-wrap svg {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--text-muted);
+  }
+  .clear-search {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    background: none; border: none; color: var(--text-muted); padding: 6px; cursor: pointer; border-radius: 6px;
+    display: none;
+  }
+  .clear-search:hover { color: var(--text); background: var(--panel-hover); }
+
+  .view-toggle { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; padding: 4px; backdrop-filter: blur(14px); }
+  .view-toggle button {
+    padding: 8px 12px; background: transparent; color: var(--text-dim);
+    border: none; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all .15s;
+  }
+  .view-toggle button.active { background: var(--accent); color: white; }
+
+  /* FILTER CHIPS */
+  .chips {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px;
+  }
+  .chip {
+    padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    color: var(--text-dim); cursor: pointer; transition: all .15s;
+    backdrop-filter: blur(12px);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip:hover { background: var(--panel-hover); color: var(--text); }
+  .chip.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white; border-color: transparent;
+    box-shadow: 0 6px 18px var(--accent-glow);
+  }
+  .chip-count { padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.14); font-size: 11px; font-weight: 600; }
+  .chip.active .chip-count { background: rgba(255,255,255,0.25); }
+
+  /* CARDS GRID */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+  }
+  .cards.compact { grid-template-columns: 1fr; gap: 8px; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: var(--radius); padding: 18px;
+    backdrop-filter: blur(16px);
+    transition: all .2s ease;
+    position: relative;
+    animation: fadeSlide .35s ease backwards;
+  }
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .card {
+    box-shadow: var(--shadow-sm);
+  }
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lg);
+    border-color: rgba(109, 40, 217, 0.3);
+  }
+  [data-theme="dark"] .card:hover { border-color: rgba(124, 92, 255, 0.35); }
+
+  .card-header {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    display: flex; align-items: center; gap: 10px;
+    flex: 1; min-width: 0;
+  }
+  .app-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: grid; place-items: center;
+    color: white; font-weight: 700; font-size: 15px;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .card-app {
+    font-weight: 700; font-size: 15px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    flex: 1; min-width: 0;
+  }
+  .card-index {
+    font-size: 11px; color: var(--text-muted); font-weight: 600;
+    background: var(--panel-border); padding: 3px 8px; border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .field {
+    margin-bottom: 10px;
+  }
+  .field-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    color: var(--text-muted); letter-spacing: 0.06em; margin-bottom: 4px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .field-value {
+    display: flex; align-items: center; gap: 6px;
+    padding: 9px 12px; border-radius: 9px;
+    background: var(--field-bg); border: 1px solid var(--panel-border);
+    font-size: 13.5px; color: var(--text); font-family: ui-monospace, 'SF Mono', 'Menlo', monospace;
+    word-break: break-word;
+  }
+
+  .field-value .val-text { flex: 1; min-width: 0; white-space: pre-wrap; }
+  .field-value .val-text.truncate-1 {
+    display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+    white-space: normal;
+  }
+  .field-value .val-text.truncate-2 {
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    white-space: normal;
+  }
+
+  .field-value a {
+    color: var(--accent-2); text-decoration: none;
+  }
+  .field-value a:hover { text-decoration: underline; }
+
+  .mini-btn {
+    background: transparent; border: 1px solid transparent;
+    padding: 5px; border-radius: 6px; cursor: pointer;
+    color: var(--text-muted); transition: all .15s;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .mini-btn:hover { color: var(--text); background: var(--panel-hover); border-color: var(--panel-border); }
+  .mini-btn.copied { color: var(--success); }
+  .mini-btn.copied svg { animation: pop .3s; }
+  @keyframes pop { 50% { transform: scale(1.3); } }
+
+  .password-field .val-text { letter-spacing: 2px; }
+  .password-field.masked .val-text { font-family: 'SF Mono', monospace; }
+
+  mark {
+    background: rgba(109, 40, 217, 0.18); color: inherit;
+    padding: 1px 2px; border-radius: 3px;
+  }
+  [data-theme="dark"] mark { background: rgba(124, 92, 255, 0.35); }
+
+  .note-section { margin-top: 12px; }
+  .note-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: none; border: none; color: var(--accent-2); cursor: pointer;
+    font-size: 12px; font-weight: 600; padding: 0;
+  }
+  .note-content {
+    margin-top: 8px; padding: 10px 12px; border-radius: 9px;
+    background: rgba(34, 211, 238, 0.06);
+    border-left: 3px solid var(--accent-2);
+    font-size: 12.5px; color: var(--text-dim);
+    white-space: pre-wrap; word-break: break-word;
+    display: none;
+    line-height: 1.5;
+  }
+  .note-content.open { display: block; animation: fadeIn .2s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* COMPACT LIST ROW */
+  .card.row {
+    display: grid;
+    grid-template-columns: 44px 1.2fr 1.5fr 1.3fr 1.3fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+  }
+  .card.row:hover { transform: none; }
+  .card.row .card-header { display: contents; }
+  .card.row .field { margin: 0; }
+  .card.row .field-label { display: none; }
+  .card.row .field-value {
+    padding: 6px 10px; font-size: 12.5px;
+    background: transparent; border: none;
+  }
+  .card.row .note-section { display: none; }
+
+  @media (max-width: 900px) {
+    .card.row {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .card.row .field-label { display: flex; }
+    .card.row .field-value { background: var(--field-bg); border: 1px solid var(--panel-border); padding: 9px 12px; }
+  }
+
+  /* EMPTY STATE */
+  .empty {
+    text-align: center; padding: 80px 20px;
+    color: var(--text-dim);
+  }
+  .empty svg { color: var(--text-muted); margin-bottom: 16px; }
+  .empty h3 { font-size: 18px; margin-bottom: 6px; color: var(--text); }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(100px);
+    background: var(--bg-3); color: var(--text);
+    padding: 12px 20px; border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    box-shadow: var(--shadow-lg);
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; font-weight: 500;
+    opacity: 0; transition: all .3s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none; z-index: 1000;
+    backdrop-filter: blur(20px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.success { border-color: var(--success); }
+  .toast.success svg { color: var(--success); }
+  .toast.error { border-color: var(--danger); }
+  .toast.error svg { color: var(--danger); }
+
+  /* DROPZONE OVERLAY */
+  .dropzone {
+    position: fixed; inset: 0;
+    background: rgba(246, 247, 251, 0.85);
+    backdrop-filter: blur(20px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 9999; pointer-events: none;
+  }
+  [data-theme="dark"] .dropzone { background: rgba(11, 16, 32, 0.9); }
+  .dropzone.active { display: flex; pointer-events: all; }
+  .dropzone-inner {
+    border: 3px dashed var(--accent);
+    border-radius: 24px;
+    padding: 64px 96px;
+    text-align: center;
+    background: rgba(124, 92, 255, 0.06);
+  }
+  .dropzone-inner svg { color: var(--accent); margin-bottom: 14px; }
+  .dropzone-inner h2 { font-size: 24px; margin-bottom: 6px; }
+  .dropzone-inner p { color: var(--text-dim); }
+
+  /* SECURITY NOTICE */
+  .notice {
+    background: rgba(217, 119, 6, 0.08);
+    border: 1px solid rgba(217, 119, 6, 0.25);
+    color: #b45309;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 18px;
+  }
+  [data-theme="dark"] .notice {
+    background: rgba(245, 158, 11, 0.08);
+    border-color: rgba(245, 158, 11, 0.3);
+    color: #fbbf24;
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Vault</div>
+          <div class="brand-sub">Your private credentials viewer</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <input type="file" id="file-input" accept=".xlsx,.xls,.csv" hidden />
+        <button class="btn" id="export-btn" title="Download current data as Excel">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export
+        </button>
+        <button class="btn btn-primary" id="upload-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload Excel
+        </button>
+        <button class="btn btn-icon" id="reveal-all-btn" title="Show/hide all passwords">
+          <svg id="reveal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="btn btn-icon" id="theme-btn" title="Toggle theme">
+          <svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="notice">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>Data is stored locally in your browser only. Never leaves this device.</span>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" id="search" placeholder="Search application, user, address, notes..." autocomplete="off" />
+        <button class="clear-search" id="clear-search" title="Clear">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="view-toggle" id="view-toggle">
+        <button data-view="grid" class="active" title="Grid view">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Grid
+        </button>
+        <button data-view="compact" title="Compact list">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          List
+        </button>
+      </div>
+    </div>
+
+    <div class="chips" id="chips"></div>
+
+    <div id="results"></div>
+  </div>
+
+  <div class="dropzone" id="dropzone">
+    <div class="dropzone-inner">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <h2>Drop Excel file to import</h2>
+      <p>Current data will be replaced</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    <span id="toast-msg">Copied!</span>
+  </div>
+
+  <script>
+  /* ========= EMBEDDED DEFAULT DATA (loaded on first visit) ========= */
+  const DEFAULT_DATA = [
+    {"application":"cisco","address":"United Internet SPVPN EU","user":"rmor ","password":"ChangeMe1517!ChangeMe1517!","note":""},
+    {"application":"DB 142","address":"10.51.31.142\\SQL2016","user":"sa","password":"sa123","note":""},
+    {"application":"GMAIL","address":"https://mail.google.com/","user":"enghouse.ccsp.ps@gmail.com","password":"BaLiBeitMalonBeKopangan","note":"972503779955\nvarification code"},
+    {"application":"Remote Desktop Connection","address":"10.51.31.152","user":"pj16\\svccosmocall","password":"system","note":""},
+    {"application":"ServiceNow","address":"https://signon.service-now.com/x_snc_sso_auth.do","user":"enghouse.ccsp.ps@gmail.com","password":"BaLiBeitMalonBeKopangan1!","note":""},
+    {"application":"TouchPoint","address":"https://ccspprewebbs01.ccuqa.1and1.com/Touchpoint/ ","user":"Agent_05 \nAgent_04","password":"SgvvvqwerGH157# \ngE738A1Yzy","note":"1und1"},
+    {"application":"TouchPoint","address":"https://ccsp1735.pj16.loc/TouchPoint/#/Login?installerInvoked=false","user":"ccspadmin@pj16.loc","password":"","note":""},
+    {"application":"TouchPoint","address":"https://ccsp1735.pj16.loc/TouchPoint/#/Login?installerInvoked=false","user":"serviceNow1@t1.loc","password":"system","note":"for Service Now"},
+    {"application":"JumpBox","address":"1. VPN access:\nhttps://vpn.ams01.softlayer.com/prx/000/http/localhost/welcome/index.html\n2. For the jumpbox:\nIP Address 10.123.78.151\nUser - utiladmin01\\aolufowobi\nPassword - vKs9YgAAyu*c","user":"inside JumpBox:\n1. open remote manager\n2. CCSPLABPS01\n3. sql: CCSPSQL01\\configdb \nwindows authentication","password":"","note":""},
+    {"application":"TouchPoint","address":"https://eudemoais2.ccspcloud.com/Touchpoint/#/Login","user":"dyn02@enghouse.ccspcloud.com\nsn01@enghouse.ccspcloud.com\nsn02@enghouse.ccspcloud.com","password":"Engh0use!","note":"call to touchpoint:\n0796079621"},
+    {"application":"Service Now","address":"https://dev64133.service-now.com/now/nav/ui/classic/params/target/ui_page.do","user":"amos.linnan\nbeth.anglin\nbette.barcelona","password":"I loveServiceNow1","note":""},
+    {"application":"smtp svccosmocall 142","address":"https://10.51.32.141/owa/","user":"svccosmocall@pj16.loc","password":"system","note":""},
+    {"application":"Remote Desktop Connection","address":"10.51.31.122","user":"my credentials","password":"my credentials","note":"building SC"},
+    {"application":"JumpBox SQL","address":"192.168.30.50","user":"bi_reporting_CFLDB","password":"bi_reporting_CFLDB","note":"user for CFLDB only\nIntegrated Security=False; Data Source=192.168.30.50\\CONFIGDB;\nInitial Catalog=CFLDB; User ID=bi_reporting_CFLDB; Password=bi_reporting_CFLDB;"},
+    {"application":"Remote Desktop Connection","address":"10.51.31.77 ","user":"dn12\\svccosmocall","password":"system11","note":""},
+    {"application":"Remote Desktop Connection","address":"10.51.31.38","user":"dn12\\svccosmocall","password":"system11","note":""},
+    {"application":"Remote Desktop Connection","address":"10.51.31.56","user":"dn12\\svccosmocall","password":"system11","note":""},
+    {"application":"Remote Desktop Connection","address":"10.51.31.88","user":"administrator","password":"System11","note":"שרת הקלטות VERINT"},
+    {"application":"Remote Desktop Connection","address":"10.51.31.89","user":"administrator","password":"System11","note":"שרת הקלטות VERINT"},
+    {"application":"Remote Desktop Connection","address":"10.57.42.153","user":"sk71\\svccosmocall","password":"system11","note":"שרת לניסוי התקשרויות עם כמה Agents"},
+    {"application":"Enghouse FTP","address":"ftp.emea.enghouseinteractive.com","user":"CCSP_PS","password":"kauMcWn","note":"Open with FileZilla for example"},
+    {"application":"DMZ","address":"in https://enghouseglobal.atlassian.net/wiki/spaces/CCSP/pages/471072769/DMZ+Lab+Environment+Specifics#via-Windows-RDP or on desktop \"App-VMM 2016 Admin Client.rdp\"","user":"login with local user","password":"local password","note":" 7.2.5 CCSP\nConnect via Console\nsvccosmocall\nsystem11"},
+    {"application":"azure portal","address":"https://portal.azure.com/","user":"ccdevadmin@eidevnzonline.biz","password":"EnghouseSysadm1n","note":""},
+    {"application":"BI REPORTS","address":"https://t3/","user":"idan.tsoar@enghouse.com","password":"Aabbcc1!","note":"hosts file:\n10.51.31.173 T3"},
+    {"application":"PELEPHONE","address":"https://xvpn.pelephone.co.il/vpn/index.html","user":"nachushi","password":"FNjDV130{zHB!vi","note":"get token:\n1. call 0507078838\n2. for nachum shiff\n3. if asked: gave by Shai Burshtein\n\nDesktop CosmoLab 2016\nTP:\nenghouse.ao@pelephone.loc\nQwerty1234\nbarakshu\nQq123456\n\n10.90.11.61\nbatMan4ever;@7.3\n\nnetwork folder\n\\\\ccspais1-vkw\\d$\n \nIncoming call (שירות):\n0507079919"},
+    {"application":"Remote Desktop Connection","address":"10.51.31.122","user":"EDGE\\svcasgbuild","password":"ANuvC14Z0","note":"Locate the previous output folder (and 7z if compressed too) and delete/rename it, on the server it is under here:\nM:\\EI\\Professional Services\\Israel\\Deployments\\il-integra-v7\n\nBuildInfo.txt file has the last version number:\nS:\\ASG\\BuildTools"},
+    {"application":"Remote Desktop Connection","address":"10.100.102.2","user":"idantsoar","password":"y9hsrr","note":"my other laptop"},
+    {"application":"Dynamics sandbox","address":"https://ccspsandbox.crm.dynamics.com","user":"Qwerty@123456","password":"","note":"all instructions at https://app.asana.com/0/754688686154861/754881093286312\nccsp@eidemo.onmicrosoft.com \nPassword: \nEngh0use!"},
+    {"application":"TATA Remote Desktop Connection","address":"100.81.65.252","user":"svccosmocall@instacc.dev","password":"!N%taPunHL@3)@25","note":""},
+    {"application":"IBM  Remote Desktop Connection","address":"10.166.159.100 TORONTO\n10.187.153.112 DALLAS","user":"idant\n\nitsoar@ccsp.local\nQwerty1234567890\n\nQwerty@123456\n6Fgfb7WHu277qFYWWHki","password":"zwPoUf2u1Uo9QbLPsWyD","note":"enter VPN\nhttps://cloud.ibm.com/docs/iaas-vpn?topic=iaas-vpn-available-vpn-endpoints\n\nthen use that and connect\nhttps://vpn.dal.softlayer.com/prx/000/http/localhost/welcome/index.html"},
+    {"application":"Portal Azure","address":"https://portal.azure.com/","user":"idant@enghouse-az.app\nSvcccsp - for reports","password":"Qwerty1234567890\nAaBb123456!\neKNhkpwWdXDT88Xx - for reports","note":"DALLAS\nconnect to any virtual machine from Bastion\nOnly with user name idant and same pass"},
+    {"application":"Portal Azure","address":"https://portal.azure.com/","user":"idant@enghouse-az.app\nSvcccsp - for reports\nITsoar@ccspc.enghouse-az.app\nxZrF&Qqw@eFja7","password":"Yhxvf9tGTqH4Js5m","note":"TORONTO"},
+    {"application":"Remote Desktop Connection","address":"10.51.31.236","user":"Administrator","password":"Sysadm1n","note":"EICC"}
+  ];
+
+  const STORAGE_KEY = 'vault.credentials.v1';
+  const VIEW_KEY = 'vault.view';
+  const THEME_KEY = 'vault.theme';
+  const REVEAL_KEY = 'vault.revealAll';
+
+  let DATA = [];
+  let filter = { app: 'all', q: '' };
+  let view = localStorage.getItem(VIEW_KEY) || 'grid';
+  let revealAll = localStorage.getItem(REVEAL_KEY) === '1';
+  let revealed = new Set();
+
+  /* ========= HELPERS ========= */
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => (s == null ? '' : String(s)).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function hashStr(s) {
+    let h = 0; for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) >>> 0; }
+    return h;
+  }
+  const PALETTE = [
+    ['#7c5cff','#22d3ee'], ['#f43f5e','#f59e0b'], ['#10b981','#3b82f6'],
+    ['#ec4899','#8b5cf6'], ['#06b6d4','#3b82f6'], ['#f97316','#ef4444'],
+    ['#14b8a6','#84cc16'], ['#a855f7','#d946ef'], ['#6366f1','#a855f7'],
+    ['#0ea5e9','#14b8a6']
+  ];
+  function appColor(name) {
+    const pair = PALETTE[hashStr((name||'').toLowerCase()) % PALETTE.length];
+    return `linear-gradient(135deg, ${pair[0]}, ${pair[1]})`;
+  }
+  function initials(name) {
+    const parts = (name || '?').trim().split(/\s+/);
+    const chars = parts.length === 1
+      ? parts[0].slice(0, 2)
+      : parts[0][0] + parts[parts.length - 1][0];
+    return chars.toUpperCase();
+  }
+
+  function linkify(text) {
+    const urlRe = /(https?:\/\/[^\s<>"]+)/g;
+    return esc(text).replace(urlRe, (m) => `<a href="${m}" target="_blank" rel="noopener">${m}</a>`);
+  }
+
+  function highlight(text, query) {
+    const safe = esc(text);
+    if (!query) return safe;
+    const q = query.trim();
+    if (!q) return safe;
+    const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    return safe.replace(re, '<mark>$1</mark>');
+  }
+
+  function highlightLinkify(text, query) {
+    const urlRe = /(https?:\/\/[^\s<>"]+)/g;
+    let out = esc(text).replace(urlRe, (m) => `@@L${encodeURIComponent(m)}L@@`);
+    if (query) {
+      const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      out = out.replace(re, '<mark>$1</mark>');
+    }
+    out = out.replace(/@@L([^@]+)L@@/g, (_, u) => {
+      const url = decodeURIComponent(u);
+      return `<a href="${url}" target="_blank" rel="noopener">${url}</a>`;
+    });
+    return out;
+  }
+
+  /* ========= TOAST ========= */
+  let toastTimer;
+  function toast(msg, kind = 'success') {
+    const t = $('#toast');
+    $('#toast-msg').textContent = msg;
+    t.classList.remove('success','error');
+    t.classList.add(kind, 'show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+
+  /* ========= CLIPBOARD ========= */
+  async function copy(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (btn) {
+        const original = btn.innerHTML;
+        btn.classList.add('copied');
+        btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+        setTimeout(() => { btn.innerHTML = original; btn.classList.remove('copied'); }, 1200);
+      }
+      toast('Copied to clipboard');
+    } catch (e) {
+      toast('Copy failed', 'error');
+    }
+  }
+
+  /* ========= LOAD / SAVE ========= */
+  function loadData() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try { DATA = JSON.parse(saved); return; } catch(e) {}
+    }
+    DATA = DEFAULT_DATA.slice();
+    saveData();
+  }
+  function saveData() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA));
+  }
+
+  /* ========= RENDER ========= */
+  function renderStats() {
+    const total = DATA.length;
+    const apps = new Set(DATA.map(d => (d.application || '').trim()).filter(Boolean)).size;
+    const withPwd = DATA.filter(d => d.password && String(d.password).trim()).length;
+    const withNotes = DATA.filter(d => d.note && String(d.note).trim()).length;
+    $('#stats').innerHTML = `
+      <div class="stat">
+        <div class="stat-label">Total entries</div>
+        <div class="stat-value">${total}</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Applications</div>
+        <div class="stat-value">${apps}</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">With password</div>
+        <div class="stat-value">${withPwd}<span class="unit">/ ${total}</span></div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">With notes</div>
+        <div class="stat-value">${withNotes}<span class="unit">/ ${total}</span></div>
+      </div>
+    `;
+  }
+
+  function renderChips() {
+    const counts = new Map();
+    DATA.forEach(d => {
+      const a = (d.application || 'Other').trim() || 'Other';
+      counts.set(a, (counts.get(a) || 0) + 1);
+    });
+    const sorted = [...counts.entries()].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
+    const total = DATA.length;
+    let html = `<button class="chip ${filter.app==='all'?'active':''}" data-app="all">All <span class="chip-count">${total}</span></button>`;
+    for (const [app, n] of sorted) {
+      html += `<button class="chip ${filter.app===app?'active':''}" data-app="${esc(app)}">${esc(app)} <span class="chip-count">${n}</span></button>`;
+    }
+    $('#chips').innerHTML = html;
+    $('#chips').querySelectorAll('.chip').forEach(el => {
+      el.addEventListener('click', () => { filter.app = el.dataset.app; renderChips(); renderResults(); });
+    });
+  }
+
+  function matches(row) {
+    if (filter.app !== 'all') {
+      if (((row.application || '').trim() || 'Other') !== filter.app) return false;
+    }
+    const q = filter.q.trim().toLowerCase();
+    if (!q) return true;
+    const hay = [row.application, row.address, row.user, row.password, row.note].map(x => (x || '').toLowerCase()).join(' \u0001 ');
+    return hay.includes(q);
+  }
+
+  function fieldBlock(label, value, opts = {}) {
+    const { mono = true, copyable = true, truncate = 0, linkify: doLink = false, password = false, idx = -1 } = opts;
+    if (!value) return '';
+    const displayValue = password && !revealAll && !revealed.has(idx)
+      ? '•'.repeat(Math.min(Math.max(String(value).length, 6), 20))
+      : (doLink ? highlightLinkify(String(value), filter.q) : highlight(String(value), filter.q));
+    const truncClass = truncate === 1 ? 'truncate-1' : (truncate === 2 ? 'truncate-2' : '');
+    const actions = `
+      ${password ? `<button class="mini-btn" data-action="toggle" data-idx="${idx}" title="Show/hide">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          ${(revealAll||revealed.has(idx))
+            ? '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'
+            : '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'}
+        </svg>
+      </button>` : ''}
+      ${copyable ? `<button class="mini-btn" data-action="copy" data-val="${esc(String(value))}" title="Copy">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>` : ''}
+    `;
+    return `
+      <div class="field ${password ? 'password-field' + (!(revealAll || revealed.has(idx)) ? ' masked' : '') : ''}">
+        <div class="field-label">${label}</div>
+        <div class="field-value">
+          <div class="val-text ${truncClass}">${displayValue}</div>
+          ${actions}
+        </div>
+      </div>
+    `;
+  }
+
+  function card(row, idx) {
+    const app = row.application || 'Untitled';
+    const init = initials(app);
+    const bg = appColor(app);
+
+    const hasNote = row.note && String(row.note).trim();
+
+    return `
+      <article class="card ${view === 'compact' ? 'row' : ''}" data-idx="${idx}">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="app-icon" style="background:${bg}">${esc(init)}</div>
+            <div class="card-app">${highlight(app, filter.q)}</div>
+          </div>
+          <span class="card-index">#${idx + 1}</span>
+        </div>
+        ${fieldBlock('Address', row.address, { truncate: view==='compact'?1:2, linkify: true })}
+        ${fieldBlock('Username', row.user, { truncate: view==='compact'?1:2 })}
+        ${fieldBlock('Password', row.password, { password: true, idx, truncate: view==='compact'?1:0 })}
+        ${hasNote ? `
+          <div class="note-section">
+            <button class="note-toggle" data-action="note">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              <span>Show notes</span>
+            </button>
+            <div class="note-content">${highlightLinkify(row.note, filter.q)}</div>
+          </div>` : ''}
+      </article>
+    `;
+  }
+
+  function renderResults() {
+    const filtered = DATA.map((r, i) => [r, i]).filter(([r]) => matches(r));
+    const root = $('#results');
+    if (!filtered.length) {
+      root.innerHTML = `
+        <div class="empty">
+          <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <h3>No results</h3>
+          <p>Try a different search or category.</p>
+        </div>`;
+      return;
+    }
+    const html = `<div class="cards ${view==='compact'?'compact':''}">${filtered.map(([r,i]) => card(r, i)).join('')}</div>`;
+    root.innerHTML = html;
+
+    // animate cards
+    root.querySelectorAll('.card').forEach((el, i) => {
+      el.style.animationDelay = `${Math.min(i * 18, 400)}ms`;
+    });
+
+    // attach handlers
+    root.querySelectorAll('[data-action="copy"]').forEach(btn => {
+      btn.addEventListener('click', (e) => { e.stopPropagation(); copy(btn.dataset.val, btn); });
+    });
+    root.querySelectorAll('[data-action="toggle"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const i = Number(btn.dataset.idx);
+        if (revealed.has(i)) revealed.delete(i); else revealed.add(i);
+        renderResults();
+      });
+    });
+    root.querySelectorAll('[data-action="note"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const content = btn.parentElement.querySelector('.note-content');
+        const open = content.classList.toggle('open');
+        btn.querySelector('span').textContent = open ? 'Hide notes' : 'Show notes';
+        btn.querySelector('svg').style.transform = open ? 'rotate(180deg)' : '';
+      });
+    });
+  }
+
+  function renderAll() {
+    renderStats();
+    renderChips();
+    renderResults();
+  }
+
+  /* ========= EVENTS ========= */
+  $('#search').addEventListener('input', (e) => {
+    filter.q = e.target.value;
+    $('#clear-search').style.display = filter.q ? 'inline-flex' : 'none';
+    renderResults();
+  });
+  $('#clear-search').addEventListener('click', () => {
+    $('#search').value = ''; filter.q = '';
+    $('#clear-search').style.display = 'none';
+    renderResults();
+    $('#search').focus();
+  });
+
+  $('#view-toggle').querySelectorAll('button').forEach(b => {
+    b.addEventListener('click', () => {
+      view = b.dataset.view;
+      localStorage.setItem(VIEW_KEY, view);
+      $('#view-toggle').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+      renderResults();
+    });
+  });
+
+  $('#upload-btn').addEventListener('click', () => $('#file-input').click());
+  $('#file-input').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) importExcel(file);
+    e.target.value = '';
+  });
+
+  $('#reveal-all-btn').addEventListener('click', () => {
+    revealAll = !revealAll;
+    localStorage.setItem(REVEAL_KEY, revealAll ? '1' : '0');
+    revealed.clear();
+    updateRevealIcon();
+    renderResults();
+    toast(revealAll ? 'All passwords visible' : 'Passwords hidden');
+  });
+  function updateRevealIcon() {
+    $('#reveal-icon').outerHTML = revealAll
+      ? `<svg id="reveal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
+      : `<svg id="reveal-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+  }
+
+  $('#theme-btn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem(THEME_KEY, next);
+    updateThemeIcon(next);
+  });
+  function updateThemeIcon(theme) {
+    $('#theme-icon').outerHTML = theme === 'light'
+      ? `<svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`
+      : `<svg id="theme-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+  }
+
+  /* ========= EXCEL IMPORT ========= */
+  function normalizeHeader(h) { return String(h || '').toLowerCase().trim(); }
+  function pickField(obj, candidates) {
+    for (const key of Object.keys(obj)) {
+      if (candidates.includes(normalizeHeader(key))) return obj[key];
+    }
+    return '';
+  }
+
+  function importExcel(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        if (!json.length) { toast('The file is empty', 'error'); return; }
+
+        const mapped = json.map(row => ({
+          application: String(pickField(row, ['application', 'app', 'service', 'site', 'name'])).trim(),
+          address:     String(pickField(row, ['address \\ name', 'address', 'url', 'site', 'host', 'server'])).trim(),
+          user:        String(pickField(row, ['user', 'username', 'login', 'account'])).trim(),
+          password:    String(pickField(row, ['password', 'pass', 'pwd'])).trim(),
+          note:        String(pickField(row, ['note', 'notes', 'comment', 'remark'])).trim(),
+        })).filter(r => r.application || r.address || r.user || r.password || r.note);
+
+        if (!mapped.length) { toast('No recognizable rows', 'error'); return; }
+
+        DATA = mapped;
+        saveData();
+        filter = { app: 'all', q: '' };
+        $('#search').value = '';
+        $('#clear-search').style.display = 'none';
+        revealed.clear();
+        renderAll();
+        toast(`Imported ${mapped.length} entries`);
+      } catch (err) {
+        console.error(err);
+        toast('Failed to parse file', 'error');
+      }
+    };
+    reader.onerror = () => toast('Failed to read file', 'error');
+    reader.readAsArrayBuffer(file);
+  }
+
+  /* ========= EXCEL EXPORT ========= */
+  $('#export-btn').addEventListener('click', () => {
+    if (!DATA.length) { toast('Nothing to export', 'error'); return; }
+    const rows = DATA.map(r => ({
+      application: r.application || '',
+      'address \\ name': r.address || '',
+      user: r.user || '',
+      password: r.password || '',
+      note: r.note || ''
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{wch: 22}, {wch: 38}, {wch: 26}, {wch: 24}, {wch: 40}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+    const date = new Date().toISOString().slice(0,10);
+    XLSX.writeFile(wb, `vault-export-${date}.xlsx`);
+    toast('Exported');
+  });
+
+  /* ========= DRAG & DROP ========= */
+  let dragCounter = 0;
+  ['dragenter', 'dragover'].forEach(evt =>
+    window.addEventListener(evt, (e) => {
+      e.preventDefault();
+      if (evt === 'dragenter') { dragCounter++; $('#dropzone').classList.add('active'); }
+    })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    window.addEventListener(evt, (e) => {
+      e.preventDefault();
+      if (evt === 'dragleave') { dragCounter--; if (dragCounter <= 0) { dragCounter = 0; $('#dropzone').classList.remove('active'); } }
+      if (evt === 'drop') { dragCounter = 0; $('#dropzone').classList.remove('active'); const f = e.dataTransfer.files[0]; if (f) importExcel(f); }
+    })
+  );
+
+  /* ========= KEYBOARD SHORTCUTS ========= */
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); $('#search').focus(); }
+    if (e.key === 'Escape' && document.activeElement === $('#search')) {
+      $('#search').value = ''; filter.q = '';
+      $('#clear-search').style.display = 'none';
+      renderResults();
+    }
+  });
+
+  /* ========= INIT ========= */
+  (function init() {
+    const theme = localStorage.getItem(THEME_KEY) || 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    updateThemeIcon(theme);
+    updateRevealIcon();
+    loadData();
+    renderAll();
+  })();
+  </script>
+</body>
+</html>
